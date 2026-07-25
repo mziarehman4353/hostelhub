@@ -1,7 +1,0 @@
--- CreateTable
-CREATE TABLE "HostelSettings" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "monthlyFee" REAL NOT NULL DEFAULT 300000,
-    "halfStayThreshold" INTEGER NOT NULL DEFAULT 15,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);

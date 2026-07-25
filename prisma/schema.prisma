@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MEMBER
+  TREASURER
+  ADMIN
+}
+
+enum ReimbursementStatus {
+  PENDING
+  PAID
+}
+
+model User {
+  id          String @id @default(cuid())
+  name        String
+  email       String @unique
+  password    String
+
+  role        Role @default(MEMBER)
+
+  isActive    Boolean @default(true)
+
+  expenses      Expense[]
+  attendance    Attendance[]
+  contributions MonthlyContribution[]
+  leaveRequests LeaveRequest[]
+  accounts Account[]
+  sessions Session[]
+
+  createdAt   DateTime @default(now())
+}
+
+model MonthlyContribution {
+  id           String @id @default(cuid())
+
+  month        Int
+  year         Int
+
+  amount       Float
+
+  paid         Boolean @default(false)
+
+  paidAt       DateTime?
+
+  userId       String
+  user         User @relation(fields: [userId], references: [id])
+
+  createdAt    DateTime @default(now())
+}
+
+model CalendarEvent {
+  id          String   @id @default(cuid())
+
+  title       String
+  description String?
+
+  eventDate   DateTime
+
+  createdAt   DateTime @default(now())
+}
+
+enum ExpenseCategory {
+  FOOD
+  GAS
+  CLEANING
+  UTILITIES
+  OTHER
+}
+
+model Expense {
+  id          String @id @default(cuid())
+
+  item        String
+
+  category    ExpenseCategory @default(FOOD)
+
+  amount      Float
+
+  quantity    Float?
+
+  notes       String?
+
+  month       Int
+  year        Int
+
+  buyerId     String
+  buyer       User @relation(fields: [buyerId], references: [id])
+
+  reimbursementStatus ReimbursementStatus @default(PENDING)
+
+  reimbursedAt DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+model Attendance {
+  id         String @id @default(cuid())
+
+  startDate  DateTime
+  endDate    DateTime
+
+  userId     String
+  user       User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+model HostelSettings {
+  id                String @id @default(cuid())
+
+  monthlyFee        Float @default(300000)
+
+  halfStayThreshold Int @default(15)
+
+  createdAt         DateTime @default(now())
+}
+
+model MonthlyCycle {
+  id          String   @id @default(cuid())
+
+  month       Int
+  year        Int
+
+  openingBalance Float @default(0)
+
+  isClosed    Boolean @default(false)
+
+  createdAt   DateTime @default(now())
+
+  @@unique([month, year])
+}
+model LeaveRequest {
+  id          String @id @default(cuid())
+
+  startDate   DateTime
+  endDate     DateTime
+
+  reason      String?
+
+  approved    Boolean @default(true)
+
+  userId      String
+  user        User @relation(fields: [userId], references: [id])
+
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model MonthlySummary {
+  id              String   @id @default(cuid())
+
+  month           Int
+  year            Int
+
+  openingBalance  Float
+  collected       Float
+  expenses        Float
+  closingBalance  Float
+
+  isClosed        Boolean  @default(false)
+
+  createdAt       DateTime @default(now())
+
+  @@unique([month, year])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model VerificationToken {
+  identifier String
+  token      String @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}

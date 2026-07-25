@@ -1,11 +1,13 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HostelHub
+
+HostelHub manages a shared hostel food fund: member contributions, absences, purchases, repayments, and monthly balances.
 
 ## Getting Started
 
 First, run the development server:
 
 ```bash
-npm run dev
+npm.cmd run dev
 # or
 yarn dev
 # or
@@ -14,11 +16,19 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result. Run `npx prisma migrate deploy` before production startup.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Roles
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Admin** creates and deactivates accounts, and can manage all funds.
+- **Treasurer** generates contributions, records payments, repays purchase claims, and closes months.
+- **Member** records their own leave and purchase claims.
+
+Contribution calculation is zero for a full-month absence, half fee for 1–14 hostel days, and full fee for 15+ days.
+
+## Deployment
+
+SQLite is appropriate for local use only. For Vercel or another multi-instance host, change Prisma to PostgreSQL (for example Neon or Supabase) and configure `DATABASE_URL`, `NEXTAUTH_URL`, and `NEXTAUTH_SECRET` in the host's environment variables. Do not commit `.env`.
 
 ## Learn More
 

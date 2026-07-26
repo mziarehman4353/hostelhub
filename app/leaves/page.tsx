@@ -3,6 +3,11 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 
+type Member = {
+  id: string;
+  name: string;
+};
+
 export default function LeavesPage() {
   const { data: session } = useSession();
 
@@ -11,6 +16,10 @@ export default function LeavesPage() {
     session?.user.role === "TREASURER";
 
   const [rows, setRows] = useState<any[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+
+  const [userId, setUserId] = useState("");
+
   const [startDate, setStart] = useState("");
   const [endDate, setEnd] = useState("");
   const [reason, setReason] = useState("");
@@ -21,9 +30,24 @@ export default function LeavesPage() {
     setRows(data);
   }
 
+  async function loadMembers() {
+    const res = await fetch("/api/members");
+    const data = await res.json();
+
+    setMembers(data);
+
+    if (data.length > 0) {
+      setUserId(data[0].id);
+    }
+  }
+
   useEffect(() => {
     load();
-  }, []);
+
+    if (canManage) {
+      loadMembers();
+    }
+  }, [canManage]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,6 +61,7 @@ export default function LeavesPage() {
         startDate,
         endDate,
         reason,
+        userId: canManage ? userId : undefined,
       }),
     });
 
@@ -50,6 +75,10 @@ export default function LeavesPage() {
     setStart("");
     setEnd("");
     setReason("");
+
+    if (canManage && members.length > 0) {
+      setUserId(members[0].id);
+    }
 
     load();
   }
@@ -74,25 +103,47 @@ export default function LeavesPage() {
   }
 
   return (
-    <main className="p-8 max-w-3xl mx-auto">
+    <main className="p-8 max-w-4xl mx-auto">
       <h1 className="text-3xl font-bold">
-        My Hostel Leave
+        Hostel Leave Management
       </h1>
 
-      <p className="text-gray-600 my-2">
-        Add every date range you will be away. These
-        records are used automatically when monthly
+      <p className="text-gray-600 mt-2">
+        Leave records are used automatically when monthly
         contributions are generated.
       </p>
 
       <form
         onSubmit={submit}
-        className="grid sm:grid-cols-4 gap-3 border rounded-xl p-4 my-6"
+        className={`grid gap-3 border rounded-xl p-5 my-6 ${
+          canManage
+            ? "sm:grid-cols-5"
+            : "sm:grid-cols-4"
+        }`}
       >
+        {canManage && (
+          <select
+            className="border rounded p-2"
+            value={userId}
+            onChange={(e) =>
+              setUserId(e.target.value)
+            }
+          >
+            {members.map((member) => (
+              <option
+                key={member.id}
+                value={member.id}
+              >
+                {member.name}
+              </option>
+            ))}
+          </select>
+        )}
+
         <input
           required
-          className="border rounded p-2"
           type="date"
+          className="border rounded p-2"
           value={startDate}
           onChange={(e) =>
             setStart(e.target.value)
@@ -101,8 +152,8 @@ export default function LeavesPage() {
 
         <input
           required
-          className="border rounded p-2"
           type="date"
+          className="border rounded p-2"
           value={endDate}
           onChange={(e) =>
             setEnd(e.target.value)
@@ -119,9 +170,11 @@ export default function LeavesPage() {
         />
 
         <button
-          className="bg-black text-white rounded px-4 py-2"
+          className="bg-black text-white rounded px-4 py-2 hover:bg-gray-800"
         >
-          Add Leave
+          {canManage
+            ? "Add Leave"
+            : "Submit Leave"}
         </button>
       </form>
 
@@ -129,14 +182,14 @@ export default function LeavesPage() {
         {rows.map((leave) => (
           <div
             key={leave.id}
-            className="border rounded-lg p-4 flex justify-between items-start"
+            className="border rounded-xl p-4 flex justify-between items-start"
           >
             <div>
-              <strong>
+              <h3 className="font-semibold">
                 {leave.user?.name}
-              </strong>
+              </h3>
 
-              <div className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-gray-600 mt-1">
                 {new Date(
                   leave.startDate
                 ).toLocaleDateString()}{" "}
@@ -144,12 +197,12 @@ export default function LeavesPage() {
                 {new Date(
                   leave.endDate
                 ).toLocaleDateString()}
-              </div>
+              </p>
 
               {leave.reason && (
-                <div className="text-gray-500 mt-1">
+                <p className="text-gray-500 mt-2">
                   {leave.reason}
-                </div>
+                </p>
               )}
             </div>
 
@@ -158,7 +211,7 @@ export default function LeavesPage() {
                 onClick={() =>
                   removeLeave(leave.id)
                 }
-                className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
+                className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded"
               >
                 Delete
               </button>
@@ -167,9 +220,9 @@ export default function LeavesPage() {
         ))}
 
         {rows.length === 0 && (
-          <p className="text-gray-500">
+          <div className="text-center text-gray-500 py-8">
             No leave records found.
-          </p>
+          </div>
         )}
       </div>
     </main>

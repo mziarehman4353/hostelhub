@@ -5,14 +5,37 @@ import { useEffect, useState } from "react";
 const money = (value?: number | null) =>
   `Rp ${Number(value ?? 0).toLocaleString("id-ID")}`;
 
+type ExpenseCategorySummary = {
+  category: string;
+  _sum: {
+    amount: number | null;
+  };
+};
+
+type OutstandingMember = {
+  id: string;
+  amount: number;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+  };
+};
+
 type ReportData = {
-  openingBalance?: number;
-  collected?: number;
-  collectedTotal?: number;
-  expenses?: number;
-  expenseTotal?: number;
-  closingBalance?: number;
-  committedBalance?: number;
+  openingBalance: number;
+  closingBalance: number;
+  committedBalance: number;
+
+  expectedTotal: number;
+  collectedTotal: number;
+  outstanding: number;
+  collectionRate: number;
+
+  expenseTotal: number;
+  expenseByCategory: ExpenseCategorySummary[];
+
+  outstandingMembers: OutstandingMember[];
 };
 
 export default function ReportsPage() {
@@ -29,7 +52,7 @@ export default function ReportsPage() {
       setLoading(true);
 
       const res = await fetch(
-        `/api/dashboard?month=${month}&year=${year}`
+        `/api/reports?month=${month}&year=${year}`
       );
 
       const json = await res.json();
@@ -40,8 +63,8 @@ export default function ReportsPage() {
       }
 
       setData(json);
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      console.error(error);
       alert("Failed to load report.");
     } finally {
       setLoading(false);
@@ -53,6 +76,8 @@ export default function ReportsPage() {
   }, [month, year]);
 
   async function closeMonth() {
+    if (!confirm(`Close ${month}/${year}?`)) return;
+
     const res = await fetch("/api/months/close", {
       method: "POST",
       headers: {
@@ -77,12 +102,17 @@ export default function ReportsPage() {
   }
 
   return (
-    <main className="p-8 max-w-3xl mx-auto">
+    <main className="max-w-5xl mx-auto p-8">
       <h1 className="text-3xl font-bold">
-        Monthly Report
+        Monthly Financial Report
       </h1>
 
-      <div className="flex gap-2 my-6">
+      <p className="text-gray-600 mt-2">
+        Review monthly collections, expenses,
+        outstanding payments, and financial status.
+      </p>
+
+      <div className="flex flex-wrap gap-3 my-6">
         <input
           className="border rounded p-2 w-24"
           type="number"
@@ -105,7 +135,7 @@ export default function ReportsPage() {
 
         <button
           onClick={closeMonth}
-          className="bg-black text-white rounded px-4 py-2"
+          className="bg-black text-white rounded px-5 py-2"
         >
           Close Month
         </button>
@@ -118,45 +148,213 @@ export default function ReportsPage() {
       )}
 
       {!loading && data && (
-        <div className="border rounded-xl p-6">
-          <dl className="grid grid-cols-2 gap-4">
-            <dt>Opening Balance</dt>
-            <dd>{money(data.openingBalance)}</dd>
+        <>
+          {/* Financial Overview */}
+          <div className="border rounded-xl p-6">
+            <h2 className="text-xl font-bold mb-4">
+              Financial Overview
+            </h2>
 
-            <dt>Contributions Received</dt>
-            <dd>
-              {money(
-                data.collected ??
-                  data.collectedTotal
-              )}
-            </dd>
+            <dl className="grid grid-cols-2 gap-4">
+              <dt>Opening Balance</dt>
+              <dd>{money(data.openingBalance)}</dd>
 
-            <dt>Expenses</dt>
-            <dd>
-              {money(
-                data.expenses ??
-                  data.expenseTotal
-              )}
-            </dd>
+              <dt>Collected</dt>
+              <dd>{money(data.collectedTotal)}</dd>
 
-            <dt className="font-bold">
-              Closing Balance
-            </dt>
+              <dt>Total Expenses</dt>
+              <dd>{money(data.expenseTotal)}</dd>
 
-            <dd className="font-bold">
-              {money(
-                data.closingBalance ??
-                  data.committedBalance
-              )}
-            </dd>
-          </dl>
-        </div>
+              <dt className="font-bold">
+                Closing Balance
+              </dt>
+
+              <dd className="font-bold">
+                {money(
+                  data.closingBalance ??
+                    data.committedBalance
+                )}
+              </dd>
+            </dl>
+          </div>
+
+          {/* Collection Summary */}
+          <div className="mt-8 border rounded-xl p-6">
+            <h2 className="text-xl font-bold mb-4">
+              Collection Summary
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <p>Expected</p>
+              <p>{money(data.expectedTotal)}</p>
+
+              <p>Collected</p>
+              <p>{money(data.collectedTotal)}</p>
+
+              <p>Outstanding</p>
+              <p className="text-red-600">
+                {money(data.outstanding)}
+              </p>
+
+              <p>Collection Rate</p>
+              <p>{data.collectionRate}%</p>
+            </div>
+          </div>
+
+          {/* Expense Breakdown */}
+          <div className="mt-8 border rounded-xl p-6">
+            <h2 className="text-xl font-bold mb-4">
+              Expense Breakdown
+            </h2>
+
+            {data.expenseByCategory.length === 0 ? (
+              <p className="text-gray-600">
+                No expenses recorded.
+              </p>
+            ) : (
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left py-2">
+                      Category
+                    </th>
+
+                    <th className="text-left py-2">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {data.expenseByCategory.map((x) => (
+                    <tr key={x.category}>
+                      <td className="py-2">
+                        {x.category}
+                      </td>
+
+                      <td>
+                        {money(x._sum.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Outstanding Members */}
+          <div className="mt-8 border rounded-xl p-6">
+            <h2 className="text-xl font-bold mb-4">
+              Outstanding Contributions
+            </h2>
+
+            {data.outstandingMembers.length === 0 ? (
+              <p className="text-green-700">
+                ✅ Everyone has paid.
+              </p>
+            ) : (
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left py-2">
+                      Member
+                    </th>
+
+                    <th className="text-left py-2">
+                      Email
+                    </th>
+
+                    <th className="text-left py-2">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {data.outstandingMembers.map(
+                    (member) => (
+                      <tr
+                        key={member.id}
+                        className="border-t"
+                      >
+                        <td className="py-2">
+                          {member.user.name}
+                        </td>
+
+                        <td className="py-2 text-gray-600">
+                          {member.user.email}
+                        </td>
+
+                        <td className="py-2 text-red-600 font-medium">
+                          {money(member.amount)}
+                        </td>
+                      </tr>
+                    )
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Financial Summary */}
+          <div className="mt-8 border rounded-xl bg-gray-50 p-6">
+            <h2 className="text-xl font-bold mb-4">
+              Financial Summary
+            </h2>
+
+            <ul className="space-y-3 text-gray-700">
+              <li>
+                Opening Balance:
+                <strong>
+                  {" "}
+                  {money(data.openingBalance)}
+                </strong>
+              </li>
+
+              <li>
+                Collected This Month:
+                <strong>
+                  {" "}
+                  {money(data.collectedTotal)}
+                </strong>
+              </li>
+
+              <li>
+                Expenses:
+                <strong>
+                  {" "}
+                  {money(data.expenseTotal)}
+                </strong>
+              </li>
+
+              <li>
+                Closing Balance:
+                <strong>
+                  {" "}
+                  {money(
+                    data.closingBalance ??
+                      data.committedBalance
+                  )}
+                </strong>
+              </li>
+
+              <li>
+                Outstanding Contributions:
+                <strong>
+                  {" "}
+                  {money(data.outstanding)}
+                </strong>
+              </li>
+            </ul>
+          </div>
+        </>
       )}
 
-      <p className="mt-4 text-sm text-gray-600">
-        Closing a month saves a financial snapshot.
-        Once closed, financial records for that month
-        cannot be modified unless the month is reopened.
+      <p className="mt-8 text-sm text-gray-600">
+        Closing a month creates a permanent financial
+        snapshot. Once a month has been closed, its
+        contributions and expenses cannot be modified
+        unless the month is reopened by an administrator.
       </p>
     </main>
   );

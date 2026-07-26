@@ -25,6 +25,8 @@ export async function GET(request: Request) {
       pending,
       paidExpenses,
       previousSummary,
+      summary,
+      outstandingMembers,
     ] = await Promise.all([
       prisma.user.count({
         where: {
@@ -84,15 +86,69 @@ export async function GET(request: Request) {
           },
         },
       }),
+
+      prisma.monthlySummary.findUnique({
+        where: {
+          month_year: {
+            month,
+            year,
+          },
+        },
+      }),
+
+      prisma.monthlyContribution.findMany({
+        where: {
+          month,
+          year,
+          paid: false,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: {
+          user: {
+            name: "asc",
+          },
+        },
+      }),
     ]);
 
-    const openingBalance = previousSummary?.closingBalance ?? 0;
+    const openingBalance =
+      previousSummary?.closingBalance ?? 0;
 
-    const expectedTotal = expected._sum.amount ?? 0;
-    const collectedTotal = collected._sum.amount ?? 0;
-    const expenseTotal = expenses._sum.amount ?? 0;
-    const pendingTotal = pending._sum.amount ?? 0;
-    const paidExpenseTotal = paidExpenses._sum.amount ?? 0;
+    const expectedTotal =
+      expected._sum.amount ?? 0;
+
+    const collectedTotal =
+      collected._sum.amount ?? 0;
+
+    const expenseTotal =
+      expenses._sum.amount ?? 0;
+
+    const pendingTotal =
+      pending._sum.amount ?? 0;
+
+    const paidExpenseTotal =
+      paidExpenses._sum.amount ?? 0;
+
+    const outstanding =
+      expectedTotal - collectedTotal;
+
+    const cashBalance =
+      openingBalance +
+      collectedTotal -
+      paidExpenseTotal;
+
+    const committedBalance =
+      openingBalance +
+      collectedTotal -
+      expenseTotal;
 
     return NextResponse.json({
       month,
@@ -106,22 +162,19 @@ export async function GET(request: Request) {
 
       collectedTotal,
 
-      outstanding:
-        expectedTotal - collectedTotal,
+      outstanding,
 
       expenseTotal,
 
       pendingTotal,
 
-      cashBalance:
-        openingBalance +
-        collectedTotal -
-        paidExpenseTotal,
+      cashBalance,
 
-      committedBalance:
-        openingBalance +
-        collectedTotal -
-        expenseTotal,
+      committedBalance,
+
+      isClosed: summary?.isClosed ?? false,
+
+      outstandingMembers,
     });
   } catch (error) {
     return apiError(error);

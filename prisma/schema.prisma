@@ -46,6 +46,8 @@ model MonthlyContribution {
 
   amount       Float
 
+  note         String?
+
   paid         Boolean @default(false)
 
   paidAt       DateTime?

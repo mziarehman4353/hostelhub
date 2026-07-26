@@ -88,6 +88,7 @@ export async function POST(request: Request) {
             year,
             amount: contributionAmount,
             userId: member.id,
+            note:null,
           },
         });
 

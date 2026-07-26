@@ -4,6 +4,10 @@ import { previousMonth } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
+// First accounting month of the HostelHub system
+const ACCOUNTING_START_MONTH = 6;
+const ACCOUNTING_START_YEAR = 2026;
+
 export async function POST(request: Request) {
   try {
     await requireUser(["ADMIN", "TREASURER"]);
@@ -17,6 +21,22 @@ export async function POST(request: Request) {
       !Number.isInteger(year)
     ) {
       throw new Error("Invalid month.");
+    }
+
+    // Prevent closing months before the accounting system started
+    if (
+      year < ACCOUNTING_START_YEAR ||
+      (year === ACCOUNTING_START_YEAR &&
+        month < ACCOUNTING_START_MONTH)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Accounting starts from ${ACCOUNTING_START_MONTH}/${ACCOUNTING_START_YEAR}.`,
+        },
+        {
+          status: 400,
+        }
+      );
     }
 
     const existing = await prisma.monthlySummary.findUnique({
@@ -39,11 +59,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check previous month
     const prev = previousMonth(month, year);
 
-    // Skip validation for the very first accounting month
-    if (!(month === 1 && year === 2020)) {
+    // Skip previous-month validation ONLY for June 2026
+    const isFirstAccountingMonth =
+      month === ACCOUNTING_START_MONTH &&
+      year === ACCOUNTING_START_YEAR;
+
+    if (!isFirstAccountingMonth) {
       const previous = await prisma.monthlySummary.findUnique({
         where: {
           month_year: {
@@ -56,7 +79,7 @@ export async function POST(request: Request) {
       if (!previous?.isClosed) {
         return NextResponse.json(
           {
-            error: "Please close the previous month first.",
+            error: `Please close ${prev.month}/${prev.year} first.`,
           },
           {
             status: 400,
@@ -89,51 +112,65 @@ export async function POST(request: Request) {
       }),
     ]);
 
-    const openingBalance =
-      existing?.openingBalance ??
-      (
-        await prisma.monthlySummary.findUnique({
-          where: {
-            month_year: {
-              month: prev.month,
-              year: prev.year,
+    let openingBalance = existing?.openingBalance;
+
+    if (openingBalance == null) {
+      if (isFirstAccountingMonth) {
+        openingBalance = 0;
+      } else {
+        const previousSummary =
+          await prisma.monthlySummary.findUnique({
+            where: {
+              month_year: {
+                month: prev.month,
+                year: prev.year,
+              },
             },
-          },
-        })
-      )?.closingBalance ??
-      0;
+          });
 
-    const collectedTotal = collected._sum.amount ?? 0;
-    const expenseTotal = expenses._sum.amount ?? 0;
+        openingBalance =
+          previousSummary?.closingBalance ?? 0;
+      }
+    }
+
+    const collectedTotal =
+      collected._sum.amount ?? 0;
+
+    const expenseTotal =
+      expenses._sum.amount ?? 0;
+
     const closingBalance =
-      openingBalance + collectedTotal - expenseTotal;
+      openingBalance +
+      collectedTotal -
+      expenseTotal;
 
-    const summary = await prisma.monthlySummary.upsert({
-      where: {
-        month_year: {
+    const summary =
+      await prisma.monthlySummary.upsert({
+        where: {
+          month_year: {
+            month,
+            year,
+          },
+        },
+
+        create: {
           month,
           year,
+          openingBalance,
+          collected: collectedTotal,
+          expenses: expenseTotal,
+          closingBalance,
+          isClosed: true,
         },
-      },
 
-      create: {
-        month,
-        year,
-        openingBalance,
-        collected: collectedTotal,
-        expenses: expenseTotal,
-        closingBalance,
-        isClosed: true,
-      },
-
-      update: {
-        openingBalance,
-        collected: collectedTotal,
-        expenses: expenseTotal,
-        closingBalance,
-        isClosed: true,
-      },
-    });
+        update: {
+          openingBalance,
+          collected: collectedTotal,
+          expenses: expenseTotal,
+          closingBalance,
+          isClosed: true,
+        },
+      });
 
     return NextResponse.json({
       success: true,

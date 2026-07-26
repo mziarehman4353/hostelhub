@@ -1,5 +1,6 @@
 import { apiError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
+import { ensureMonthOpen } from "@/lib/monthlock";
 import { overlapDays } from "@/lib/monthutils";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
@@ -22,14 +23,23 @@ export async function POST(request: Request) {
 
     if (typeof amount !== "number" || amount <= 0) {
       return NextResponse.json(
-        { error: "Please enter a valid contribution amount." },
-        { status: 400 }
+        {
+          error: "Please enter a valid contribution amount.",
+        },
+        {
+          status: 400,
+        }
       );
     }
 
+    // Prevent generating contributions for a closed month
+    await ensureMonthOpen(month, year);
+
     const [members, settings] = await Promise.all([
       prisma.user.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+        },
       }),
       prisma.hostelSettings.findFirst(),
     ]);
@@ -88,7 +98,7 @@ export async function POST(request: Request) {
             year,
             amount: contributionAmount,
             userId: member.id,
-            note:null,
+            note: null,
           },
         });
 
